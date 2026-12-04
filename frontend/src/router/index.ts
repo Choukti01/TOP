@@ -58,6 +58,12 @@ const router = createRouter({
         },
 
         {
+            path: "/games",
+            component: () => import("../games/football/FootballView.vue"),
+            meta: { requiresAuth: true }
+        },
+
+        {
             path: "/workspace",
             redirect: (to) => {
                 // Preserve old project notification links after the public TOP Page replaced /workspace.

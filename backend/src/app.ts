@@ -11,9 +11,8 @@ import { createTopRouter } from "./routes/top.js";
 import { createTopEyeRouter } from "./routes/topeye.js";
 import { reportUnhandledError, requestContext } from "./observability/monitoring.js";
 
-export function buildApp(config: AppConfig) {
+export function buildApp(config: AppConfig, auth = new AuthService(config)) {
   const app = express();
-  const auth = new AuthService(config);
   const allowedOrigins = new Set([
     config.webOrigin,
     "https://t0p.world",

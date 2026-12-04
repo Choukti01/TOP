@@ -58,7 +58,7 @@ import { topLogoUrl } from "../lib/brand";
 
 const router = useRouter();
 const route = useRoute();
-const isRegistering = ref(true);
+const isRegistering = ref(route.query.mode !== "signin" && typeof route.query.next !== "string" && !route.query.google);
 const recoveryMode = ref(false);
 const displayName = ref("");
 const email = ref("");
@@ -94,12 +94,13 @@ function switchMode(): void {
 }
 
 function returnToSignIn(): void {
+  isRegistering.value = false;
   recoveryMode.value = false;
   error.value = "";
   notice.value = "";
   password.value = "";
   confirmPassword.value = "";
-  if (resetToken.value) void router.replace("/join");
+  if (resetToken.value) void router.replace({ path: "/join", query: { mode: "signin" } });
 }
 
 function safeNext(): string {
@@ -123,7 +124,8 @@ async function submit(): Promise<void> {
       password.value = "";
       confirmPassword.value = "";
       notice.value = result.message;
-      await router.replace("/join");
+      isRegistering.value = false;
+      await router.replace({ path: "/join", query: { mode: "signin" } });
       return;
     }
     if (recoveryMode.value) {
@@ -133,13 +135,12 @@ async function submit(): Promise<void> {
     }
     if (isRegistering.value) {
       const registration = await createTopAccount({ email: email.value, displayName: displayName.value, password: password.value });
-      const next = typeof route.query.next === "string" && route.query.next.startsWith("/") && !route.query.next.startsWith("//") ? route.query.next : "/onboarding";
-      await router.push({ path: "/verify-email", query: { next, fresh: "1", ...(registration.verificationDelivery ? { delivery: registration.verificationDelivery } : {}) } });
+      await router.replace({ path: "/verify-email", query: { next: "/onboarding", fresh: "1", ...(registration.verificationDelivery ? { delivery: registration.verificationDelivery } : {}) } });
       return;
     }
     const user = await signInToTop({ email: email.value, password: password.value });
     const next = safeNext();
-    await router.push(user.emailVerified ? next : { path: "/verify-email", query: { next } });
+    await router.replace(user.emailVerified ? next : { path: "/verify-email", query: { next } });
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : "TOP could not protect your field right now.";
   } finally {
@@ -148,7 +149,7 @@ async function submit(): Promise<void> {
 }
 
 onMounted(async () => {
-  try { googleAvailable.value = (await getTopAuthProviders()).google; } catch { googleAvailable.value = false; }
+  void getTopAuthProviders().then(providers => { googleAvailable.value = providers.google; }).catch(() => { googleAvailable.value = false; });
   const google = typeof route.query.google === "string" ? route.query.google : "";
   if (google === "success") {
     submitting.value = true;
@@ -164,12 +165,20 @@ onMounted(async () => {
     error.value = google === "denied" ? "Google sign-in was cancelled. You can choose email instead." : google === "unavailable" ? "Google sign-in is not configured for TOP yet." : "Google sign-in could not be completed. Please try again.";
   }
   const token = typeof route.query.verify === "string" ? route.query.verify : "";
-  if (!token) return;
+  if (!token) {
+    if (!isRegistering.value && !resetToken.value && !google) {
+      const user = await restoreTopSession();
+      if (user && !submitting.value && !isRegistering.value && !recoveryMode.value && route.path === "/join") {
+        const next = safeNext();
+        await router.replace(user.emailVerified ? next : { path: "/verify-email", query: { next } });
+      }
+    }
+    return;
+  }
   submitting.value = true;
   try {
-    const user = await verifyTopEmail(token);
-    notice.value = `${user.displayName}, your email is verified. You can now enter your field with confidence.`;
-    await router.replace("/join");
+    await verifyTopEmail(token);
+    await router.replace("/onboarding");
   } catch (reason) {
     error.value = reason instanceof Error ? reason.message : "That verification link is no longer valid.";
   } finally {

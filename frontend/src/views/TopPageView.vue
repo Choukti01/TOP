@@ -3,7 +3,14 @@
     <div class="top-atmosphere" aria-hidden="true"><i></i><i></i><i></i></div>
     <header class="top-header">
       <button class="top-brand" type="button" aria-label="TOP Page" @click="refresh"><img :src="topLogoUrl" alt="TOP" /></button>
-      <nav aria-label="TOP Page navigation"><button class="nav-active" type="button" @click="refresh">TOP Page</button><button type="button" @click="openDiscovery">Discover</button><button type="button" @click="router.push('/games')">Games Room</button><button type="button" @click="router.push('/topeye')">T0PEYE</button><button type="button" @click="router.push('/profile?panel=signals')">Signals <b v-if="unreadCount">{{ unreadCount }}</b></button><button type="button" @click="router.push('/profile')">My profile</button></nav>
+      <nav class="top-nav" aria-label="TOP Page navigation">
+        <button class="nav-active" type="button" @click="refresh">TOP Page</button>
+        <button type="button" @click="openDiscovery">Discover</button>
+        <RouterLink to="/topeye">T0PEYE</RouterLink>
+        <RouterLink to="/profile?panel=signals">Signals <b v-if="unreadCount">{{ unreadCount }}</b></RouterLink>
+        <RouterLink to="/profile">My profile</RouterLink>
+        <RouterLink class="games-nav" to="/games">Games Room</RouterLink>
+      </nav>
       <button class="self-card" type="button" @click="router.push('/profile')"><span><img v-if="authState.user?.avatarDataUrl" :src="authState.user.avatarDataUrl" alt="Your profile" /><b v-else>{{ initials }}</b></span><strong>{{ authState.user?.displayName || 'My profile' }}</strong><i>↗</i></button>
     </header>
 
@@ -44,7 +51,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { RouterLink, useRoute, useRouter } from "vue-router";
 
 import { addPublicComment, createPublicPost, deletePublicComment, deletePublicPost, getPublicPost, getTopFeed, getTopNotifications, reactToPublicPost, removePublicPostReaction, respondToConnectionRequest, searchTop, sendConnectionRequest, subscribeToTopSignals, updatePublicComment, updatePublicPost, type PublicComment, type PublicPost, type PublicPostKind, type PublicReaction, type PublicSearchPerson, type PublicSearchResults } from "../lib/api";
 import { authState } from "../lib/auth";
@@ -281,4 +288,20 @@ async function refreshNotifications(): Promise<void> {
 .comment-list li footer { align-items:center; display:flex; justify-content:space-between; }.comment-list .comment-reply { color:var(--top-lime); font-family:var(--top-mono); font-size:7px; }.comment-list .comment-reply:hover { color:var(--top-cyan); }.reply-context { align-items:center; background:rgba(113, 0, 20,.1); border-left:1px solid var(--top-violet); color:var(--top-muted); display:flex; font-family:var(--top-mono); font-size:8px; gap:5px; margin:0; padding:7px 8px; }.reply-context strong { color:var(--top-ink); font-weight:800; }.reply-context button { background:transparent; border:0; color:var(--top-cyan); cursor:pointer; font:inherit; margin-left:auto; padding:0; }
 .post-ownership { display:flex; justify-content:flex-end; margin-top:11px; }.post-ownership button,.quiet-action,.danger-action { background:transparent; border:1px solid rgba(179, 143, 111,.28); border-radius:999px; color:var(--top-muted); cursor:pointer; font-family:var(--top-mono); font-size:8px; padding:7px 10px; }.post-ownership button:hover,.quiet-action:hover { border-color:var(--top-cyan); color:var(--top-cyan); }.post-editor,.comment-editor { background:rgba(4,7,22,.56); border:1px solid rgba(179, 143, 111,.24); border-radius:15px 15px 4px 15px; display:grid; gap:11px; margin:16px 0; padding:14px; }.post-editor label { display:grid; gap:6px; }.post-editor label span { color:var(--top-cyan); font-family:var(--top-mono); font-size:7px; letter-spacing:.12em; }.post-editor input,.post-editor select,.post-editor textarea,.comment-editor textarea { background:rgba(22, 22, 22,.72); border:1px solid rgba(179, 143, 111,.3); border-radius:10px 10px 3px 10px; color:var(--top-ink); font:inherit; font-size:11px; outline:0; padding:10px; width:100%; }.post-editor textarea,.comment-editor textarea { min-height:100px; resize:vertical; }.post-editor input:focus,.post-editor select:focus,.post-editor textarea:focus,.comment-editor textarea:focus { border-color:var(--top-cyan); box-shadow:0 0 0 3px rgba(179, 143, 111,.1); }.post-editor footer,.comment-editor footer { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }.post-editor footer button,.comment-editor footer button { background:var(--top-lime); border:1px solid var(--top-lime); border-radius:999px; color:#161616; cursor:pointer; font-family:var(--top-mono); font-size:8px; font-weight:900; padding:8px 11px; }.post-editor footer .quiet-action,.comment-editor footer .quiet-action { background:transparent; color:var(--top-muted); }.post-editor footer .danger-action { background:rgba(156, 27, 49,.09); border-color:rgba(156, 27, 49,.52); color:#c7727e; }.post-editor button:disabled,.comment-editor button:disabled { cursor:wait; opacity:.55; }.edited-marker { color:var(--top-muted); font-family:var(--top-mono); font-size:7px; }.comment-reply-item { margin-left:calc(var(--reply-depth) * 18px); position:relative; }.comment-reply-item::before { border-left:1px solid rgba(179, 143, 111,.35); border-bottom:1px solid rgba(179, 143, 111,.35); content:""; height:12px; left:-12px; position:absolute; top:0; width:8px; }.comment-actions { align-items:center; display:flex; gap:10px; }.comment-list .comment-delete { color:#bb5262; font-family:var(--top-mono); font-size:7px; }.comment-list .comment-delete:hover { color:var(--top-pink); }.comment-editor { margin:8px 0 0; }.comment-editor footer { margin:0; }.sr-only { height:1px; margin:-1px; overflow:hidden; padding:0; position:absolute; width:1px; clip:rect(0,0,0,0); white-space:nowrap; } @media (max-width:720px) { .post-editor footer,.comment-editor footer { justify-content:stretch; }.post-editor footer button,.comment-editor footer button { flex:1; }.comment-reply-item { margin-left:calc(var(--reply-depth) * 10px); }.comment-actions { gap:8px; } }
 .result-connection-actions { align-items:center; display:flex; flex-wrap:wrap; gap:6px; }.result-decline { background:transparent; border:1px solid rgba(156, 27, 49,.45); border-radius:999px; color:#c7727e; cursor:pointer; font-family:var(--top-mono); font-size:8px; padding:8px 10px; }.result-decline:disabled { cursor:wait; opacity:.55; }.top-page button:focus-visible { outline:2px solid var(--top-cyan); outline-offset:3px; }
+.top-header .top-nav { align-items: stretch; flex-wrap: wrap; }
+.top-header .top-nav :is(a,button) {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  min-height: 44px; padding: 8px 11px; border: 1px solid transparent; border-radius: 999px;
+  font: 600 .81rem var(--top-body); color: var(--top-muted); text-decoration: none; white-space: nowrap;
+}
+.top-header .top-nav a:hover { color: var(--top-ink); background: rgba(179,143,111,.1); }
+.top-header .top-nav a.games-nav {
+  color: var(--top-pearl); background: var(--top-crimson); border-color: rgba(242,241,237,.3);
+}
+.top-header .top-nav a.games-nav:hover { background: #8a1428; }
+.top-header .top-nav a:focus-visible { outline: 2px solid var(--top-sand); outline-offset: 2px; }
+@media (max-width: 820px) {
+  .top-header .top-nav { display: grid; grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(3,minmax(0,1fr)); overflow: visible; }
+  .top-header .top-nav :is(a,button) { white-space: normal; text-align: center; padding-inline: 4px; }
+}
 </style>

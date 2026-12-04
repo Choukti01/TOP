@@ -43,7 +43,8 @@ const error = ref("");
 const initialDelivery = typeof route.query.delivery === "string" ? route.query.delivery : "";
 
 function nextPath(): string {
-  const next = typeof route.query.next === "string" ? route.query.next : "/top";
+  const fallback = route.query.fresh === "1" || typeof route.query.verify === "string" ? "/onboarding" : "/top";
+  const next = typeof route.query.next === "string" ? route.query.next : fallback;
   return next.startsWith("/") && !next.startsWith("//") ? next : "/top";
 }
 

@@ -99,7 +99,7 @@ function togglePath(): void {
 }
 
 function signIn(): void {
-  void router.push({ path: "/join", query: { next: "/top" } });
+  void router.push({ path: "/join", query: { mode: "signin" } });
 }
 
 function enter(): void {

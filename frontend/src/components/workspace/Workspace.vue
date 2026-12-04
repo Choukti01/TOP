@@ -64,6 +64,6 @@ watch(() => route.query.invite, (invitationId) => {
 </script>
 
 <style scoped>
-.workspace { background:#060711; isolation:isolate; min-height:100dvh; overflow-x:clip; overflow-y:visible; position:relative; }
+.workspace { background:#161616; isolation:isolate; min-height:100dvh; overflow-x:clip; overflow-y:visible; position:relative; }
 .stage { min-height:100dvh; position:relative; z-index:1; }
 </style>

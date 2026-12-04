@@ -35,24 +35,24 @@ let targetDistance = 12;
 let targetCoreScale = 1;
 let targetFieldX = 0;
 let targetFieldY = 0;
-let targetColor = new THREE.Color("#62e6ff");
-let currentColor = new THREE.Color("#62e6ff");
+let targetColor = new THREE.Color("#b38f6f");
+let currentColor = new THREE.Color("#b38f6f");
 let reduceMotion = false;
 let energy = 0;
 let compactField = false;
 
 function profile(mode: string): { color: string; rotation: number; tilt: number; distance: number; scale: number } {
-  if (mode.includes("arrival")) return { color: "#f2edff", rotation: -.2, tilt: .18, distance: 7.8, scale: 1.92 };
-  if (mode.includes("atelier")) return { color: "#ff9b54", rotation: .34, tilt: .28, distance: 9.2, scale: 1.3 };
-  if (mode.includes("project")) return { color: "#ff72bd", rotation: 1.28, tilt: .34, distance: 9.6, scale: 1.34 };
-  if (mode.includes("studio")) return { color: "#ff72bd", rotation: -.58, tilt: .29, distance: 9.8, scale: 1.23 };
-  if (mode.includes("blueprint")) return { color: "#d9ff71", rotation: .76, tilt: -.18, distance: 10.3, scale: 1.12 };
-  if (mode.includes("reflection")) return { color: "#d9ff71", rotation: -.76, tilt: -.22, distance: 11.4, scale: .88 };
-  if (mode.includes("ai") || mode.includes("focus")) return { color: "#a58bff", rotation: .58, tilt: .16, distance: 10.7, scale: 1.13 };
-  if (mode.includes("identity") || mode.includes("onboarding")) return { color: "#8d7cff", rotation: -.34, tilt: .08, distance: 13.5, scale: .8 };
-  if (mode.includes("generating")) return { color: "#d9ff71", rotation: .82, tilt: -.14, distance: 10.5, scale: 1.1 };
-  if (mode.includes("projects")) return { color: "#62e6ff", rotation: .91, tilt: .12, distance: 11.1, scale: 1.08 };
-  return { color: "#62e6ff", rotation: 0, tilt: 0, distance: 12.8, scale: 1 };
+  if (mode.includes("arrival")) return { color: "#f2f1ed", rotation: -.2, tilt: .18, distance: 7.8, scale: 1.92 };
+  if (mode.includes("atelier")) return { color: "#d7b596", rotation: .34, tilt: .28, distance: 9.2, scale: 1.3 };
+  if (mode.includes("project")) return { color: "#9c1b31", rotation: 1.28, tilt: .34, distance: 9.6, scale: 1.34 };
+  if (mode.includes("studio")) return { color: "#9c1b31", rotation: -.58, tilt: .29, distance: 9.8, scale: 1.23 };
+  if (mode.includes("blueprint")) return { color: "#f2f1ed", rotation: .76, tilt: -.18, distance: 10.3, scale: 1.12 };
+  if (mode.includes("reflection")) return { color: "#e4d2c1", rotation: -.76, tilt: -.22, distance: 11.4, scale: .88 };
+  if (mode.includes("ai") || mode.includes("focus")) return { color: "#710014", rotation: .58, tilt: .16, distance: 10.7, scale: 1.13 };
+  if (mode.includes("identity") || mode.includes("onboarding")) return { color: "#9c1b31", rotation: -.34, tilt: .08, distance: 13.5, scale: .8 };
+  if (mode.includes("generating")) return { color: "#e4d2c1", rotation: .82, tilt: -.14, distance: 10.5, scale: 1.1 };
+  if (mode.includes("projects")) return { color: "#b38f6f", rotation: .91, tilt: .12, distance: 11.1, scale: 1.08 };
+  return { color: "#b38f6f", rotation: 0, tilt: 0, distance: 12.8, scale: 1 };
 }
 
 function applyMode(mode: string): void {
@@ -83,7 +83,7 @@ function makeConstellation(): THREE.Points {
   const geometry = new THREE.BufferGeometry();
   const positions: number[] = [];
   const colors: number[] = [];
-  const palette = [new THREE.Color("#62e6ff"), new THREE.Color("#9c7cff"), new THREE.Color("#d9ff71"), new THREE.Color("#ff72bd")];
+  const palette = [new THREE.Color("#b38f6f"), new THREE.Color("#710014"), new THREE.Color("#f2f1ed"), new THREE.Color("#9c1b31")];
 
   for (let index = 0; index < (compactField ? 180 : 360); index += 1) {
     const radius = 3 + Math.random() * 12;
@@ -129,8 +129,8 @@ function mount(): void {
   scene.add(field);
 
   const coreMaterial = new THREE.MeshStandardMaterial({
-    color: "#62e6ff",
-    emissive: "#142c5c",
+    color: "#b38f6f",
+    emissive: "#33181d",
     emissiveIntensity: .8,
     roughness: .3,
     metalness: .58,
@@ -141,19 +141,19 @@ function mount(): void {
   field.add(core);
 
   rings = new THREE.Group();
-  rings.add(makeOrbit(3.1, 1.05, [.68, .15, .15], "#62e6ff", .34));
-  rings.add(makeOrbit(4.35, 1.7, [1.09, -.34, .38], "#9c7cff", .26));
-  rings.add(makeOrbit(5.75, 2.25, [.28, .52, -.54], "#ff72bd", .18));
+  rings.add(makeOrbit(3.1, 1.05, [.68, .15, .15], "#b38f6f", .34));
+  rings.add(makeOrbit(4.35, 1.7, [1.09, -.34, .38], "#710014", .26));
+  rings.add(makeOrbit(5.75, 2.25, [.28, .52, -.54], "#9c1b31", .18));
   field.add(rings);
 
   constellation = makeConstellation();
   field.add(constellation);
 
-  scene.add(new THREE.AmbientLight("#7589ff", .65));
-  const cyanLight = new THREE.PointLight("#62e6ff", 12, 22, 2);
+  scene.add(new THREE.AmbientLight("#d7b596", .65));
+  const cyanLight = new THREE.PointLight("#b38f6f", 12, 22, 2);
   cyanLight.position.set(4, 3, 6);
   scene.add(cyanLight);
-  const violetLight = new THREE.PointLight("#9c7cff", 9, 20, 2);
+  const violetLight = new THREE.PointLight("#710014", 9, 20, 2);
   violetLight.position.set(-5, -3, 2);
   scene.add(violetLight);
 

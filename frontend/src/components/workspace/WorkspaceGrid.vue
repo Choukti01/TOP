@@ -9,5 +9,5 @@
 @keyframes field-breathe { to { opacity:.36; transform:translate(-50%,-50%) rotate(21deg) scale(1.08); } }
 @media (prefers-reduced-motion:reduce) { .field-lines span { animation:none; } }
 
-.field-lines::before,.field-lines::after { border-color:rgba(123,153,255,.16); }.field-lines::after { border-color:rgba(98,230,255,.14); }.field-lines span { background:repeating-radial-gradient(ellipse at center,transparent 0 48px,rgba(113,151,255,.1) 49px 50px,transparent 51px 94px); }.field-lines i { background:radial-gradient(ellipse,rgba(101,91,255,.16),transparent 66%); }
+.field-lines::before,.field-lines::after { border-color:rgba(123,153,255,.16); }.field-lines::after { border-color:rgba(179, 143, 111,.14); }.field-lines span { background:repeating-radial-gradient(ellipse at center,transparent 0 48px,rgba(113,151,255,.1) 49px 50px,transparent 51px 94px); }.field-lines i { background:radial-gradient(ellipse,rgba(101,91,255,.16),transparent 66%); }
 </style>

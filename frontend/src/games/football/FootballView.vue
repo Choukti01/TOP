@@ -9,13 +9,13 @@
       <p>A floodlit court for up to ten real players. Share a room code, take the pitch, and kick off when both sides are ready.</p>
     </section>
     <section v-if="mode !== 'playing' && !fitting && !online" class="online-entry" aria-label="Online football rooms">
-      <div><p class="tag">PRIVATE MATCH</p><h2>Bring your team.</h2><p>Sign in with TOP, share a code, and play with 2–10 people. Empty places stay empty.</p></div>
+      <div><p class="tag">ONLINE MULTIPLAYER</p><h2>{{ invitedCode ? 'Join room ' + invitedCode : 'Bring your team.' }}</h2><p>{{ invitedCode ? 'Your invite points to this room. Join it to play with the host.' : 'Hosting? Create a room. Already invited? Join with your host’s code.' }}</p></div>
       <div class="entry-actions">
-        <button class="start" type="button" :disabled="connecting || failed" @click="openRoom()">Create room</button>
-        <form @submit.prevent="openRoom(joinCode)">
+        <button v-if="!invitedCode" class="start" type="button" :disabled="connecting || failed" @click="connectRoom({type:'create'})">Create room</button>
+        <form @submit.prevent="joinRoom">
           <label for="room-code">Room code</label>
-          <div><input id="room-code" v-model.trim="joinCode" maxlength="7" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" />
-            <button class="room-button" type="submit" :disabled="connecting || failed || joinCode.length !== 7">Join room</button></div>
+          <div><input id="room-code" v-model.trim="joinCode" :readonly="!!invitedCode" maxlength="7" placeholder="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+            <button class="room-button" type="submit" :disabled="connecting || failed || !normalizeRoomCode(joinCode)">Join room</button></div>
         </form>
       </div>
       <p v-if="roomNote" class="room-note" role="status">{{ roomNote }}</p>
@@ -31,20 +31,23 @@
       <div v-if="online && (showRoom || phase !== 'playing' || roomNote)" class="room-panel">
         <div class="room-panel-top">
           <div><span class="tag">INVITE CODE</span> <strong class="code">{{ roomCode }}</strong>
-            <button class="room-button" type="button" @click="copyCode">Copy</button>
+            <button class="room-button" type="button" @click="copyInvite">Copy invite link</button>
+            <button class="room-button" type="button" @click="copyCode">Copy code</button>
             <span class="room-count">{{ connectedCount }}/10 connected</span></div>
           <div>
-            <button v-if="phase==='waiting' && isHost" class="start" type="button" :disabled="!canStart || connecting" @click="roomCommand('start')">Kick off</button>
-            <button v-if="phase==='finished' && isHost" class="start" type="button" :disabled="connecting" @click="roomCommand('lobby')">Reopen lobby</button>
+            <button v-if="phase==='waiting' && readyEnabled" class="room-button" type="button" :aria-pressed="myReady" :disabled="connecting" @click="roomCommand('ready', !myReady)">{{ myReady ? 'Not ready' : 'I’m ready' }}</button>
+            <button v-if="phase==='waiting' && isHost && !countdown" class="start" type="button" :disabled="!canStart || connecting" @click="roomCommand('start')">Kick off</button>
+            <button v-if="phase==='waiting' && isHost && countdown" class="room-button" type="button" :disabled="connecting" @click="roomCommand('cancel-kickoff')">Cancel kickoff</button>
+            <button v-if="phase==='finished' && isHost" class="start" type="button" :disabled="connecting" @click="roomCommand('lobby')">Rematch</button>
             <button class="room-button" type="button" @click="leaveRoom">Leave</button>
           </div>
         </div>
         <p v-if="roomNote" class="room-note" role="status">{{ roomNote }}</p>
-        <p v-else-if="phase === 'waiting'" class="room-note">{{ canStart ? 'The host can kick off now or wait for more players.' : 'Share the code or move around while you wait. Both teams need a player.' }}</p>
+        <p v-if="phase === 'waiting'" class="room-note">{{ countdown ? 'Kickoff in ' + countdown + '…' : !hasBothTeams ? 'Share the invite and warm up. Both teams need a player.' : canStart ? 'Both teams are ready. The host can kick off.' : readyCount + '/' + connectedCount + ' ready. Mark yourself ready before kickoff.' }}</p>
         <p v-else-if="phase === 'finished'" class="room-note" role="status">Full time · {{ result }}</p>
-        <details v-if="roster.length"><summary>Team sheet</summary>
+        <details v-if="roster.length" :open="phase === 'waiting'"><summary>Team sheet</summary>
           <ul class="roster"><li v-for="person in roster" :key="person.seat">
-            <b>{{ person.name }}</b> · {{ person.seat < 5 ? 'Crimson' : 'Pearl' }}{{ person.seat === mySeat ? ' · You' : '' }}{{ person.host ? ' · Host' : '' }}{{ !person.online ? ' · Reconnecting' : '' }}
+            <b>{{ person.name }}</b> · {{ person.seat < 5 ? 'Crimson' : 'Pearl' }}{{ person.seat === mySeat ? ' · You' : '' }}{{ person.host ? ' · Host' : '' }}{{ !person.online ? ' · Reconnecting' : phase === 'waiting' && readyEnabled ? person.ready ? ' · Ready' : ' · Not ready' : '' }}
           </li></ul>
         </details>
       </div>
@@ -52,20 +55,21 @@
         <div ref="host" class="screen"></div>
         <div v-if="mode !== 'playing' && !fitting && !online" class="cover">
           <div class="match-card">
-            <p class="tag">{{ mode === 'ended' ? 'FULL TIME' : 'THE COURT' }}</p>
+            <p class="tag">{{ mode === 'ended' ? 'FULL TIME · SOLO' : 'SOLO COURT' }}</p>
             <h2>{{ failed ? '3D unavailable' : mode === 'ended' ? result : mode === 'paused' ? 'Match paused' : 'Under the lights' }}</h2>
             <p>{{ failed ? 'Try a browser or device with WebGL enabled.' : mode === 'ready' ? 'You control Crimson. Follow the sand ring under your player.' : mode === 'ended' ? `${score[0]} – ${score[1]} · Crimson vs Pearl` : 'Pick up right where you left off.' }}</p>
-            <button v-if="!failed" ref="matchAction" class="start" type="button" @click="play">
-              {{ mode === 'paused' ? 'Resume match' : mode === 'ended' ? 'Play again' : 'Kick off' }}
+            <button v-if="!failed && !invitedCode" ref="matchAction" class="start" type="button" :disabled="connecting" @click="play">
+              {{ mode === 'paused' ? 'Resume solo match' : mode === 'ended' ? 'Play solo again' : 'Play vs computer' }}
             </button>
-            <div v-if="!failed" class="room-actions">
-              <button v-if="mode === 'ready' || mode === 'ended'" type="button" class="locker-link" @click="enterPractice">Practice court</button>
+            <div v-if="!failed && !invitedCode" class="room-actions">
+              <button v-if="mode === 'ready' || mode === 'ended'" type="button" class="locker-link" :disabled="connecting" @click="enterPractice">Solo practice</button>
               <button type="button" class="locker-link" @click="openLocker">Customize captain</button>
               <button v-if="mode === 'paused'" type="button" class="locker-link" @click="leaveMatch">Return to lobby</button>
             </div>
           </div>
         </div>
-        <p v-if="goal && onField" class="goal" role="status">{{ goal }}</p>
+        <div v-if="online && countdown" class="kickoff-overlay" aria-hidden="true"><strong>{{ countdown }}</strong><span>KICKOFF</span></div>
+        <p v-if="goal && onField && !countdown" class="goal" role="status">{{ goal }}</p>
         <div v-if="onField" class="match-hud">
           <b>{{ online ? (mySeat < 5 ? 'Crimson' : 'Pearl') + ' · #' + captain.number : selected === 4 ? captain.name + ' · ' + captain.number : 'Crimson · teammate' }}</b>
           <span>{{ skillLabel || possession + (tight ? ' · close control' : '') }}</span>
@@ -87,7 +91,7 @@
         <div><button class="start" type="submit">Save player</button> <button type="button" class="locker-link" @click="cancelLocker">Cancel</button></div>
       </form>
       <p v-if="saveNote && mode !== 'playing' && !fitting" role="status">{{ saveNote }}</p>
-      <div v-if="onField" class="touch" :class="{ mirrored }">
+      <div v-if="onField" class="touch" :class="{ mirrored, 'kickoff-locked': !!countdown }" :inert="!!countdown">
         <div class="stick" aria-hidden="true" @pointerdown="moveStick" @pointermove="moveStick"
           @pointerup="releaseStick" @pointercancel="releaseStick" @lostpointercapture="releaseStick">
           <span :style="{ transform: `translate(${stick.x * 25}px, ${stick.z * 25}px)` }"></span>
@@ -128,36 +132,56 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { captainFrom, skinTones, bootTones, hairTones, trimTones } from "./captain";
-import { RouterLink } from "vue-router";
+import { RouterLink, useRoute } from "vue-router";
 import { createArena } from "./arena";
 import { DURATION, Match, STEP, emptyInput } from "./match";
-import { footballSocket, followFrame, type Frame, type Phase, type Roster } from "./live";
+import { footballSocket, followFrame, normalizeRoomCode, type Frame, type Phase, type Roster } from "./live";
 
 const host = ref<HTMLDivElement>();
 const matchAction = ref<HTMLButtonElement>();
 const mode = ref<"ready" | "playing" | "paused" | "ended">("ready");
 const failed = ref(false);
 const roomCode=ref(""), joinCode=ref(""), roomNote=ref(""), mySeat=ref(-1), showRoom=ref(false), connecting=ref(false);
+const route=useRoute();
+const invitedCode=computed(()=>normalizeRoomCode(route.query.room));
+watch(invitedCode, code=>{ if(code) joinCode.value=code; }, {immediate:true});
 const phase=ref<Phase>("waiting"), roster=ref<Roster[]>([]);
+const countdown=ref(0), readyEnabled=ref(false);
 const online=computed(()=>!!roomCode.value);
 const onField=computed(()=>online.value ? phase.value!=="finished" && !connecting.value && mySeat.value>=0 && !failed.value : mode.value==="playing");
 const connectedCount=computed(()=>roster.value.filter(p=>p.online).length);
 const isHost=computed(()=>roster.value.some(p=>p.seat===mySeat.value && p.host));
-const canStart=computed(()=>roster.value.some(p=>p.online && p.seat<5) && roster.value.some(p=>p.online && p.seat>=5));
+const hasBothTeams=computed(()=>roster.value.some(p=>p.online && p.seat<5) && roster.value.some(p=>p.online && p.seat>=5));
+const readyCount=computed(()=>roster.value.filter(p=>p.online && p.ready).length);
+const myReady=computed(()=>roster.value.some(p=>p.seat===mySeat.value && p.ready));
+const canStart=computed(()=>hasBothTeams.value && (!readyEnabled.value || readyCount.value===connectedCount.value));
 let socket:ReturnType<typeof footballSocket>|null=null, remote:Frame|null=null, smoothed:Frame|null=null;
 let retry=0, lastPacket=0, pendingReconnect=0, rosterKey="";
 let switchedSlots = new Set<number>();
 
-function roomCommand(type:string) { if(!socket?.send({type})) roomNote.value="The room connection is unavailable."; }
-function openRoom(code?: string, reconnect=false) {
+function roomCommand(type:string, value?:boolean) {
+  roomNote.value=socket?.send({type,value}) ? "" : "The room connection is unavailable.";
+}
+function joinRoom() {
+  const code=normalizeRoomCode(joinCode.value);
+  if (!code) { roomNote.value="Enter the seven-character code from your host."; return; }
+  connectRoom({type:"join",code});
+}
+
+type RoomIntent = {type:"create"} | {type:"join";code:string;resume?:true};
+function resumeRoom(code:string) { connectRoom({type:"join",code,resume:true}); }
+function connectRoom(intent:RoomIntent) {
+  const reconnect=intent.type==="join" && intent.resume===true;
   if(failed.value || (!reconnect && (connecting.value || online.value))) return;
-  const attempt=code?.toUpperCase();
   socket?.close(); clearInput(); connecting.value=true;
-  roomNote.value=reconnect ? "Reconnecting to the pitch…" : "Opening the court…";
+  roomNote.value=reconnect ? "Reconnecting to the pitch…" : intent.type==="join" ? "Joining room "+intent.code+"…" : "Creating your room…";
   try {
     socket=footballSocket(message=>{
-      if(message.type==="ready") socket?.send(attempt ? {type:"join",code:attempt,look:captain.value} : {type:"create",look:captain.value});
+      if(message.type==="ready") socket?.send({...intent,look:captain.value});
       if(message.type==="joined") {
+        if(intent.type==="join" && message.code!==intent.code) {
+          leaveRoom(); roomNote.value="The server returned a different room. Try the host’s invite link again."; return;
+        }
         roomCode.value=message.code; mySeat.value=message.seat; connecting.value=false;
         roomNote.value=""; showRoom.value=false; retry=0; pendingReconnect=0; rosterKey=""; lastPacket=performance.now();
         try { sessionStorage.setItem("top:football:room",message.code); } catch { /* Optional recovery. */ }
@@ -169,8 +193,12 @@ function openRoom(code?: string, reconnect=false) {
         }
         roomNote.value=message.message;
       }
-      if(message.type==="frame" && online.value) {
+      if(message.type==="frame" && online.value && (!message.code || message.code===roomCode.value)) {
         if(phase.value!==message.phase) { phase.value=message.phase; clearInput(); smoothed=null; showRoom.value=false; roomNote.value=""; }
+        readyEnabled.value=typeof message.countdown==="number";
+        const nextCountdown=message.countdown ?? 0;
+        if(!countdown.value && nextCountdown) clearInput();
+        countdown.value=nextCountdown;
         remote=message.pitch; lastPacket=performance.now();
         const key=JSON.stringify(message.roster);
         if(key!==rosterKey) {
@@ -188,7 +216,7 @@ function openRoom(code?: string, reconnect=false) {
       const remembered=roomCode.value;
       if(remembered && code!==4001 && code!==4003 && retry<4) {
         connecting.value=true; roomNote.value="Connection lost. Rejoining…";
-        pendingReconnect=window.setTimeout(()=>openRoom(remembered,true),750*++retry);
+        pendingReconnect=window.setTimeout(()=>resumeRoom(remembered),750*++retry);
       } else {
         leaveRoom();
         roomNote.value=code===4001 ? "Your room moved to another tab." : code===4003 ? "Your TOP session ended. Sign in again to play." : "Cannot reach the online court. Check your connection or try again.";
@@ -202,7 +230,8 @@ function leaveRoom() {
   connection?.send({type:"leave"});
   connection?.close();
   socket=null; roomCode.value=""; mySeat.value=-1; connecting.value=false; roster.value=[];
-  remote=smoothed=null; phase.value="waiting"; clearInput(); resetMatch(false); mode.value="ready"; roomNote.value="";
+  remote=smoothed=null; phase.value="waiting"; countdown.value=0; readyEnabled.value=false;
+  clearInput(); resetMatch(false); mode.value="ready"; roomNote.value="";
   for(const slot of switchedSlots) arena?.customize(slot===4 ? captain.value : captainFrom(null),slot);
   switchedSlots=new Set();
   try { sessionStorage.removeItem("top:football:room"); } catch { /* Optional recovery. */ }
@@ -212,6 +241,14 @@ async function copyCode() {
     await navigator.clipboard.writeText(roomCode.value);
     roomNote.value="Code copied."; window.setTimeout(()=>{ if(roomNote.value==="Code copied.") roomNote.value=""; },1600);
   } catch { roomNote.value="Select the displayed code to copy it."; }
+}
+async function copyInvite() {
+  const url=new URL(window.location.pathname,window.location.origin);
+  url.searchParams.set("room",roomCode.value);
+  try {
+    await navigator.clipboard.writeText(url.href);
+    roomNote.value="Invite link copied. Send it to your friend.";
+  } catch { roomNote.value="Couldn’t copy the link. Share the room code shown above instead."; }
 }
 const score = ref<[number, number]>([0, 0]);
 const seconds = ref(DURATION), practice = ref(false), possession = ref("Loose ball");
@@ -285,7 +322,7 @@ function startPlay() {
 function keyDown(event: KeyboardEvent) {
   if(online.value && event.code==="Escape") { showRoom.value=!showRoom.value; clearInput(); return; }
   if (event.code === "Escape" && mode.value === "playing") { pause(); return; }
-  if (!onField.value || !moves.has(event.code) || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (!onField.value || countdown.value || !moves.has(event.code) || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.code === "Space" && event.target instanceof HTMLButtonElement) return;
   event.preventDefault();
   keys.add(event.code);
@@ -323,7 +360,7 @@ const visibility = () => { if (document.hidden) unfocus(); };
 let lastSend=0;
 function tick(now: number) {
   const dt = Math.min(.05, previous ? (now - previous) / 1000 : 1 / 60); previous = now;
-  if (onField.value) {
+  if (onField.value && !countdown.value) {
     const down = (...codes: string[]) => codes.some(code => keys.has(code));
     const horizontal = Number(down("KeyD", "ArrowRight")) - Number(down("KeyA", "ArrowLeft")) + stick.value.x;
     const vertical = Number(down("KeyS", "ArrowDown")) - Number(down("KeyW", "ArrowUp")) + stick.value.z;
@@ -370,7 +407,7 @@ function tick(now: number) {
       arena?.draw({...smoothed,selected:mySeat.value},dt,false,0,true);
       if(!connecting.value && lastPacket && now-lastPacket>6000 && socket) {
         const code=roomCode.value;
-        socket.close(); socket=null; openRoom(code,true);
+        socket.close(); socket=null; resumeRoom(code);
       }
     }
   } else arena?.draw(match, dt, fitting.value, turn.value * Math.PI / 180);
@@ -396,7 +433,10 @@ onMounted(() => {
   window.addEventListener("keyup", keyUp);
   window.addEventListener("blur", unfocus);
   document.addEventListener("visibilitychange", visibility);
-  try { const code=sessionStorage.getItem("top:football:room"); if(code) openRoom(code,true); } catch { /* Optional recovery. */ }
+  try {
+    const code=normalizeRoomCode(sessionStorage.getItem("top:football:room"));
+    if(code && (!invitedCode.value || invitedCode.value===code)) resumeRoom(code);
+  } catch { /* Optional recovery. */ }
   frame = requestAnimationFrame(tick);
 });
 onBeforeUnmount(() => {
@@ -480,6 +520,11 @@ kbd { color: var(--top-ink); }
 .room-panel-top,.room-panel-top>div { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .room-panel-top { justify-content:space-between; }
 .room-panel summary { color:var(--top-muted); cursor:pointer; font-size:.9rem; }
+.room-panel .room-button[aria-pressed=true] { border-color:#d8ae86; color:#f4d2af; }
+.kickoff-overlay { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:4px; color:#f2f1ed; background:#1b12164d; pointer-events:none; }
+.kickoff-overlay strong { font:700 clamp(5rem,18vw,9rem)/.9 var(--top-display); text-shadow:0 3px 22px #000; }
+.kickoff-overlay span { font:500 .9rem var(--top-mono); letter-spacing:.18em; }
+.touch.kickoff-locked { opacity:.45; }
 .room-panel .code { color:#f4d2af; letter-spacing:.17em; font-family:var(--top-mono); user-select:all; }
 .room-count,.room-note,.roster { color:var(--top-muted); font-size:.875rem; }
 .room-note { margin:8px 0; }

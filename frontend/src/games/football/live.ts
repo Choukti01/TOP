@@ -5,13 +5,18 @@ export type Phase = "waiting" | "playing" | "finished";
 export type Frame = Pick<Match,"ball"|"score"|"time"|"carrier"|"strikingPlayer"|"followThrough"|"celebration"|"lastScorer"> & {
   players: (Player | null)[];
 };
-export type Roster = {seat:number; name:string; look:Captain; online:boolean; host:boolean};
+export type Roster = {seat:number; name:string; look:Captain; online:boolean; host:boolean; ready?:boolean};
 type Message =
   | {type:"ready"}
   | {type:"joined"; code:string; seat:number}
-  | {type:"frame"; phase:Phase; roster:Roster[]; pitch:Frame}
+  | {type:"frame"; code?:string; phase:Phase; countdown?:number; roster:Roster[]; pitch:Frame}
   | {type:"left"}
   | {type:"error"; message:string};
+
+export function normalizeRoomCode(value:unknown) {
+  const code=typeof value==="string" ? value.trim().toUpperCase() : "";
+  return /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{7}$/.test(code) ? code : "";
+}
 
 export function footballSocket(receive: (message:Message)=>void, closed:(code:number)=>void) {
   const base=import.meta.env.VITE_API_URL?.trim() || (import.meta.env.DEV ? "http://localhost:3000" : location.origin);

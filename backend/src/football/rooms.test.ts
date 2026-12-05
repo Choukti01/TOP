@@ -27,7 +27,7 @@ describe("Live football",()=>{
     const shutdown=attachFootball(server,{async currentUser(cookie){
       const id=cookie?.split("=")[1];
       return id ? {id,displayName:"Player "+id,emailVerified:id!=="unverified"} : null;
-    }},new Set([origin]));
+    }},new Set([origin]),{countdownMs:650,matchSeconds:.9});
     server.listen(0,"127.0.0.1"); await once(server,"listening");
     const address=server.address();
     if(!address || typeof address==="string") throw new Error("No test server port");
@@ -38,8 +38,8 @@ describe("Live football",()=>{
       clients.push(ws);
       return ws;
     }
-    type Wire = {type:string; code?:string; phase?:string; message?:string; roster?: {seat:number;online:boolean;host:boolean}[];
-      pitch?:{players:({x:number}|null)[]}};
+    type Wire = {type:string; code?:string; phase?:string; message?:string; countdown?:number; roster?: {seat:number;online:boolean;host:boolean;ready:boolean}[];
+      pitch?:{time:number;score:[number,number];players:({x:number}|null)[]}};
     function next(ws:WebSocket, predicate:(value:Wire)=>boolean) {
       return new Promise<Wire>((resolve,reject)=>{
         const deadline=setTimeout(()=>{ws.off("message",read); reject(new Error("Missing expected room message"));},1800);
@@ -63,6 +63,7 @@ describe("Live football",()=>{
       const code=(await joined).code;
       expect(code).toMatch(/^[A-Z2-9]{7}$/);
       const solo=await next(host,m=>m.type==="frame" && m.roster?.length===1);
+      expect(solo.code).toBe(code);
       expect(solo.pitch?.players.filter(Boolean)).toHaveLength(1);
       const moved=next(host,m=>(m.pitch?.players[4]?.x ?? 0)>.15);
       send(host,{type:"input",x:1});
@@ -70,11 +71,25 @@ describe("Live football",()=>{
       const waiting=next(host,m=>m.type==="error");
       send(host,{type:"start"});
       expect((await waiting).message).toMatch(/two connected/);
+      const guests:WebSocket[]=[];
       for(let i=1;i<=9;i++) {
         const peer=dial(String(i)); await once(peer,"open");
+        guests.push(peer);
         const inRoom=next(peer,m=>m.type==="joined");
-        send(peer,{type:"join",code}); await inRoom;
+        send(peer,{type:"join",code:i===1 ? code?.toLowerCase() : code});
+        expect((await inRoom).code).toBe(code);
         if(i===1) {
+          const both=await Promise.all([host,peer].map(ws=>next(ws,m=>m.code===code && m.roster?.filter(s=>s.online).length===2)));
+          expect(both[0]?.roster).toEqual(both[1]?.roster);
+          expect(both[0]?.pitch?.players.filter(Boolean)).toHaveLength(2);
+          const seeGuestMove=Promise.all([host,peer].map(ws=>next(ws,m=>m.code===code && (m.pitch?.players[9]?.x ?? 0)>.15)));
+          send(peer,{type:"input",x:1});
+          await seeGuestMove;
+          const duplicate=dial("host"); await once(duplicate,"open");
+          const blocked=next(duplicate,m=>m.type==="error");
+          send(duplicate,{type:"join",code});
+          expect((await blocked).message).toMatch(/different account/);
+          expect((await next(host,m=>m.code===code && m.roster?.filter(s=>s.online).length===2)).roster?.length).toBe(2);
           const denied=next(peer,m=>m.type==="error");
           send(peer,{type:"start"}); expect((await denied).message).toMatch(/Only the host/);
         }
@@ -84,14 +99,49 @@ describe("Live football",()=>{
       const extra=dial("extra"); await once(extra,"open");
       const denied=next(extra,m=>m.type==="error");
       send(extra,{type:"join",code}); expect((await denied).message).toMatch(/room is full/);
-      const running=next(host,m=>m.phase==="playing");
+      const unready=next(host,m=>m.type==="error");
+      send(host,{type:"start"});
+      expect((await unready).message).toMatch(/mark themselves ready/);
+      const setReady=async ()=>{
+        const all=next(host,m=>m.roster?.filter(s=>s.ready).length===10);
+        for(const ws of [host,...guests]) send(ws,{type:"ready",value:true});
+        await all;
+      };
+      await setReady();
+      const bothCount=Promise.all([host,guests[0]!].map(ws=>next(ws,m=>m.phase==="waiting" && m.countdown===1)));
+      send(host,{type:"start"});
+      const counts=await bothCount;
+      expect(counts.map(m=>m.pitch?.time)).toEqual([.9,.9]);
+      const cancelled=next(host,m=>m.countdown===0 && m.phase==="waiting" && m.roster?.filter(s=>s.ready).length===9);
+      send(guests[0]!,{type:"ready",value:false});
+      await cancelled;
+      await setReady();
+      const running=Promise.all([host,guests[0]!].map(ws=>next(ws,m=>m.phase==="playing")));
       send(host,{type:"start"}); await running;
       const replacement=dial("1"); await once(replacement,"open");
       const rejoined=next(replacement,m=>m.type==="joined");
-      send(replacement,{type:"join",code}); await rejoined;
+      send(replacement,{type:"join",code,resume:true}); await rejoined;
       expect((await next(replacement,m=>m.phase==="playing")).roster?.length).toBe(10);
+      const fullTime=await Promise.all([host,replacement].map(ws=>next(ws,m=>m.phase==="finished")));
+      expect(fullTime.map(m=>m.pitch?.time)).toEqual([0,0]);
+      const rematch=Promise.all([host,replacement].map(ws=>next(ws,m=>m.phase==="waiting" && m.countdown===0)));
+      send(host,{type:"lobby"});
+      for(const frame of await rematch) {
+        expect(frame.code).toBe(code);
+        expect(frame.roster).toHaveLength(10);
+        expect(frame.roster?.some(s=>s.ready)).toBe(false);
+        expect(frame.pitch?.score).toEqual([0,0]);
+      }
     } finally {
-      for(const ws of clients) if(ws.readyState===WebSocket.OPEN) ws.terminate();
+      await Promise.all(clients.map(async ws=>{
+        if(ws.readyState===WebSocket.CLOSED) return;
+        const closed=new Promise<void>(resolve=>ws.once("close",()=>resolve()));
+        ws.on("error",()=>{});
+        if(ws.readyState===WebSocket.OPEN) ws.close();
+        else if(ws.readyState===WebSocket.CONNECTING) ws.terminate();
+        const timeout=setTimeout(()=>ws.terminate(),1000);
+        try { await closed; } finally { clearTimeout(timeout); }
+      }));
       shutdown();
       await new Promise<void>(resolve=>server.close(()=>resolve()));
     }

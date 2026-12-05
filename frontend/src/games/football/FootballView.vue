@@ -25,6 +25,11 @@
         <strong>CRIMSON <b>{{ score[0] }}</b></strong>
         <span v-if="practice || (online && phase === 'waiting')" class="practice-tag">{{ online ? 'Lobby' : 'Practice' }}</span><time v-else>{{ clock }}</time>
         <strong><b>{{ score[1] }}</b> PEARL</strong>
+        <label class="camera-choice"><span class="camera-caption">Camera</span>
+          <select v-model="cameraView" aria-label="Match camera">
+            <option value="broadcast">Broadcast</option><option value="tactical">Tactical wide</option>
+          </select>
+        </label>
         <button v-if="online" type="button" @click="showRoom = !showRoom" :aria-expanded="showRoom">Room</button>
         <button v-else-if="mode === 'playing'" type="button" @click="pause">Pause</button>
       </div>
@@ -133,7 +138,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { captainFrom, skinTones, bootTones, hairTones, trimTones } from "./captain";
 import { RouterLink, useRoute } from "vue-router";
-import { createArena } from "./arena";
+import { createArena, type CameraView } from "./arena";
 import { DURATION, Match, STEP, emptyInput } from "./match";
 import { footballSocket, followFrame, normalizeRoomCode, type Frame, type Phase, type Roster } from "./live";
 
@@ -141,6 +146,11 @@ const host = ref<HTMLDivElement>();
 const matchAction = ref<HTMLButtonElement>();
 const mode = ref<"ready" | "playing" | "paused" | "ended">("ready");
 const failed = ref(false);
+const cameraView=ref<CameraView>("broadcast");
+watch(cameraView, view=>{
+  arena?.setView(view);
+  try { localStorage.setItem("top:football:camera",view); } catch { /* Session preference still works. */ }
+});
 const roomCode=ref(""), joinCode=ref(""), roomNote=ref(""), mySeat=ref(-1), showRoom=ref(false), connecting=ref(false);
 const route=useRoute();
 const invitedCode=computed(()=>normalizeRoomCode(route.query.room));
@@ -364,9 +374,9 @@ function tick(now: number) {
     const down = (...codes: string[]) => codes.some(code => keys.has(code));
     const horizontal = Number(down("KeyD", "ArrowRight")) - Number(down("KeyA", "ArrowLeft")) + stick.value.x;
     const vertical = Number(down("KeyS", "ArrowDown")) - Number(down("KeyW", "ArrowUp")) + stick.value.z;
-    // Match screen-space controls to the diagonal broadcast camera.
-    input.x = horizontal * .86 + vertical * .51;
-    input.z = vertical * .86 - horizontal * .51;
+    const movement=arena?.movement(horizontal,vertical);
+    input.x=movement?.x ?? horizontal;
+    input.z=movement?.z ?? vertical;
     input.sprint = touchSprint.value || down("ShiftLeft", "ShiftRight");
     tight.value = input.close = closeMode.value && !input.sprint;
     if (charging.value) charge.value = Math.min(1, (now - shotStart) / 750);
@@ -426,6 +436,7 @@ onMounted(() => {
   if (!host.value) return;
   try { arena = createArena(host.value); }
   catch { failed.value = true; return; }
+  try { if(localStorage.getItem("top:football:camera")==="tactical") cameraView.value="tactical"; } catch { /* Use Broadcast. */ }
   try { captain.value = captainFrom(JSON.parse(localStorage.getItem(captainKey) || "null")); mirrored.value = localStorage.getItem("top:football:right-stick") === "true"; } catch { /* Defaults remain playable. */ }
   arena.customize(captain.value);
   host.value.addEventListener("webglcontextlost", contextLost, true);
@@ -475,6 +486,14 @@ onBeforeUnmount(() => {
 .start { cursor: pointer; border: 0; border-radius: 999px; padding: 13px 26px; background: #f2f1ed; color: #161616; font-weight: 800; }
 .goal { position: absolute; inset: 15% 0 auto; margin: 0; text-align: center; pointer-events: none; font: 700 clamp(1.8rem, 6vw, 4rem) var(--top-display); text-shadow: 0 3px 18px #000; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 12px 15px; margin: 0; font-size: .76rem; color: var(--top-muted); }
+.camera-choice { display: inline-flex; gap: 7px; align-items: center; color: var(--top-muted); font-size: .875rem; }
+#app .camera-choice select { appearance:none; min-height:44px; border:1px solid var(--top-line); border-radius:9px; padding:8px 24px 8px 9px; font-size:16px; cursor:pointer; }
+.camera-choice { position:relative; }
+.camera-choice::after { content:""; width:6px; height:6px; border-width:0 1.5px 1.5px 0; border-style:solid; transform:rotate(45deg); position:absolute; right:10px; top:calc(50% - 4px); pointer-events:none; }
+@media (max-width:600px) {
+  .camera-caption { display:none; }
+  .scoreboard { column-gap:9px; }
+}
 kbd { color: var(--top-ink); }
 .touch { display: none; }
 @media (max-width: 640px) {

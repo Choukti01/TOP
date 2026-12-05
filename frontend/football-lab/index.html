@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <title>T0P Football · Private training court</title>
+  <link rel="stylesheet" href="./court.css">
+</head>
+<body>
+  <main id="court" aria-label="Private football training court">
+    <div id="viewport"></div>
+    <header><div><small>T0P FOOTBALL / PLAYTEST</small><h1>First Touch</h1></div><button id="camera" type="button" aria-pressed="false">Close camera</button></header>
+    <aside><b id="state" role="status">Loading the court…</b><small id="score">0 receptions · 0 goals</small></aside>
+    <p id="help">Move with WASD or the pad. Sprint, turn, call for a pass, then shoot toward goal.</p>
+    <footer>
+      <div id="pad" aria-label="Touch movement pad"><i></i></div>
+      <div class="actions">
+        <button id="sprint" type="button">Sprint <span>Shift</span></button>
+        <button id="pass" type="button">Call pass <span>E</span></button>
+        <button id="shoot" type="button">Shoot <span>Space</span></button>
+      </div>
+    </footer>
+    <details><summary>Asset credits</summary><p>Footballer by <a href="https://vinish.dev/free-3d-models/athletes">vinish.dev</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. The kick uses an adapted excerpt from subject 10, trial 01 of the <a href="https://mocap.cs.cmu.edu/">Carnegie Mellon motion capture database</a>, supported by NSF Grant 0196217.</p></details>
+  </main>
+  <script type="module" src="./court.mjs"></script>
+</body>
+</html>

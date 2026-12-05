@@ -1,0 +1,19 @@
+T0P Football — private asset evaluation
+
+candidate-footballer.glb
+  "Footballer" by vinish.dev
+  https://vinish.dev/free-3d-models/athletes
+  Creative Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/
+  Unmodified sample; 722,080 bytes, 17 joints, Idle / Walk / Run clips.
+  No football-specific action clips in the file.
+
+10.asf and 10_01.amc
+  Carnegie Mellon University Graphics Lab Motion Capture Database,
+  subject 10, trial 01 ("soccer - kick ball").
+  https://mocap.cs.cmu.edu/search.php?subjectnumber=10
+  Database terms and acknowledgment: https://mocap.cs.cmu.edu/
+  Unmodified rig and 801-frame performance. No ball channel in the AMC file.
+
+These are candidates only. A kick clip on a different skeleton does not
+establish good retargeting, good foot contact, or smooth mobile gameplay.
+Nothing here is wired into the live game or cleared by a play test.

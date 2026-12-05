@@ -1,0 +1,12 @@
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#161616;color:#f2f1ed}
+*{box-sizing:border-box}body{margin:0}button,summary{cursor:pointer}button{border:1px solid #f2f1ed55;background:#23201eea;color:inherit;border-radius:12px;font:inherit;font-weight:650;padding:10px 14px;min-height:48px;touch-action:none}button:focus-visible,summary:focus-visible{outline:2px solid #f2d2a5;outline-offset:3px}button:active,button[aria-pressed=true]{background:#702130}button span{font-size:.77rem;color:#f2d2a5;margin-left:5px}
+#court{height:100dvh;min-height:420px;position:relative;overflow:hidden;isolation:isolate;background:radial-gradient(at 50% 70%,#26382c,#101915)}
+#viewport,canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+header,aside,footer,#help,details{position:absolute;z-index:1}header{top:max(14px,env(safe-area-inset-top));left:clamp(14px,4vw,54px);right:clamp(14px,4vw,54px);display:flex;justify-content:space-between;align-items:center;gap:12px}small{font-size:.81rem}header small{color:#ebc99f;letter-spacing:.14em;font-weight:750}h1{font:600 clamp(2rem,5vw,4rem)/1 Georgia,serif;margin:.2rem 0}
+aside{top:clamp(104px,15vh,150px);left:clamp(14px,4vw,54px);display:grid;gap:4px;background:#171412e7;border:1px solid #f2f1ed38;border-radius:12px;padding:10px 13px}aside small{color:#ead8c0}
+footer{left:clamp(12px,4vw,54px);right:clamp(12px,4vw,54px);bottom:max(39px,calc(env(safe-area-inset-bottom) + 30px));display:flex;justify-content:space-between;align-items:end;gap:8px}
+#pad{flex:none;width:clamp(75px,22vw,115px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:#121c16af;border:1px solid #f2f1ed77;touch-action:none}
+#pad i{width:37%;aspect-ratio:1;border-radius:50%;background:#e7d1a2;pointer-events:none}
+.actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}#shoot{background:#710014}#help{left:50%;transform:translateX(-50%);bottom:110px;margin:0;width:min(300px,52vw);text-align:center;background:#151913c7;padding:7px;border-radius:7px}
+details{bottom:max(8px,env(safe-area-inset-bottom));left:14px;max-width:min(430px,calc(100% - 28px));background:#151613e8;border-radius:7px;padding:4px 9px;font-size:.82rem}details a{color:#efc997}details p{margin:.55rem 0}
+@media(pointer:coarse),(max-width:660px){#help{display:none}button span{display:none}.actions{max-width:210px}}

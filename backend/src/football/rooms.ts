@@ -8,7 +8,7 @@ import { DURATION, Pitch, SLOTS, idle, type Action, type Control } from "./pitch
 const PATH = "/api/v1/football/live";
 const MAX_ROOMS = 100;
 const ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-const ACTIONS = new Set<Action>(["kick","pass","through","chip","tackle","roll","drag","feint"]);
+const ACTIONS = new Set<Action>(["kick","pass","through","chip","finesse","tackle","roll","drag","feint"]);
 const palette = {
   skin: ["#694331","#86513a","#bc805c","#d5a184","#e3b89d"],
   boots: ["#efe7d4","#24222b","#ee7254","#65d9b7"],
@@ -87,7 +87,7 @@ export function attachFootball(server: Server, auth: Auth, origins: ReadonlySet<
       const index=SLOTS.find(slot=>!occupied.has(slot));
       if (index===undefined) return;
       seat={user:peer.user,index,since:Date.now(),seen:Date.now(),control:idle(),controlledAt:0,look:appearance(look,peer.user),ready:false};
-      room.seats.set(peer.user.id,seat); room.pitch.add(index);
+      room.seats.set(peer.user.id,seat); room.pitch.add(index,seat.look.foot==="left");
     }
     const old=seat.peer;
     if(old!==peer && room.phase==="waiting") { seat.ready=false; cancelKickoff(room); }

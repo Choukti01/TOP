@@ -2,8 +2,11 @@ import type { Captain } from "./captain";
 import type { Match, Player } from "./match";
 
 export type Phase = "waiting" | "playing" | "finished";
+export type Restart = {kind:"kick-in"|"corner"|"clearance"|"free kick";team:0|1;x:number;z:number;remaining:number};
 export type Frame = Pick<Match,"ball"|"score"|"time"|"carrier"|"strikingPlayer"|"followThrough"|"celebration"|"lastScorer"> & {
   players: (Player | null)[];
+  restart?:Restart|null;
+  moves?:({player:number;kind:"shot"|"pass"|"chip"|"tackle";remaining:number}|null)[];
 };
 export type Roster = {seat:number; name:string; look:Captain; online:boolean; host:boolean; ready?:boolean};
 type Message =

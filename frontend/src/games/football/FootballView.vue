@@ -75,6 +75,7 @@
         </div>
         <div v-if="online && countdown" class="kickoff-overlay" aria-hidden="true"><strong>{{ countdown }}</strong><span>KICKOFF</span></div>
         <p v-if="goal && onField && !countdown" class="goal" role="status">{{ goal }}</p>
+        <div v-if="officialCall && onField" class="official-call" role="status"><strong>{{ officialCall }}</strong><small>Referee · automatic restart</small></div>
         <div v-if="onField" class="match-hud">
           <b>{{ online ? (mySeat < 5 ? 'Crimson' : 'Pearl') + ' · #' + captain.number : selected === 4 ? captain.name + ' · ' + captain.number : 'Crimson · teammate' }}</b>
           <span>{{ skillLabel || possession + (tight ? ' · close control' : '') }}</span>
@@ -96,7 +97,7 @@
         <div><button class="start" type="submit">Save player</button> <button type="button" class="locker-link" @click="cancelLocker">Cancel</button></div>
       </form>
       <p v-if="saveNote && mode !== 'playing' && !fitting" role="status">{{ saveNote }}</p>
-      <div v-if="onField" class="touch" :class="{ mirrored, 'kickoff-locked': !!countdown }" :inert="!!countdown">
+      <div v-if="onField" class="touch" :class="{ mirrored, 'kickoff-locked': !!countdown || !!officialCall }" :inert="!!countdown || !!officialCall">
         <div class="stick" aria-hidden="true" @pointerdown="moveStick" @pointermove="moveStick"
           @pointerup="releaseStick" @pointercancel="releaseStick" @lostpointercapture="releaseStick">
           <span :style="{ transform: `translate(${stick.x * 25}px, ${stick.z * 25}px)` }"></span>
@@ -116,14 +117,14 @@
           </template>
           <template v-else>
             <button v-if="!online" type="button" @click="queue('tackle')">Tackle</button>
-            <button v-else type="button" @click="input.skill = 'feint'">Feint</button>
+            <button v-else type="button" @click="queue('finesse')">Placed</button>
             <button type="button" @click="queue('through')">Through</button>
             <button type="button" @click="queue('chip')">Chip</button>
           </template>
         </div>
       </div>
       <p class="controls"><kbd>WASD</kbd> or <kbd>↑↓←→</kbd> Move <span><kbd>Shift</kbd> Sprint</span>
-        <span><kbd>Space</kbd> Shoot</span><span><kbd>E</kbd> Pass</span><span><kbd>T</kbd> Through</span><span><kbd>X</kbd> Chip</span><span><kbd>V</kbd> Tackle</span><span v-if="!online"><kbd>Q</kbd> Switch</span><span><kbd>Esc</kbd> {{ online ? 'Room' : 'Pause' }}</span></p>
+        <span><kbd>Space</kbd> Hold to shoot</span><span v-if="online"><kbd>Z</kbd> Placed shot</span><span><kbd>E</kbd> Pass</span><span><kbd>T</kbd> Through</span><span><kbd>X</kbd> Chip</span><span><kbd>V</kbd> Tackle</span><span v-if="!online"><kbd>Q</kbd> Switch</span><span><kbd>Esc</kbd> {{ online ? 'Room' : 'Pause' }}</span></p>
       <details v-if="mode !== 'playing' && !fitting && !online" class="guide"><summary>Street skills &amp; phone controls</summary>
         <label><input v-model="mirrored" type="checkbox" /> Put the movement pad on the right</label>
         <p>Use the thumbstick. Close (C) keeps the ball at your feet; Sprint (Shift on keyboard) pushes it farther ahead. Tap Skills to reveal Roll (R), Drag (F), and Feint (G).</p>
@@ -158,6 +159,8 @@ watch(invitedCode, code=>{ if(code) joinCode.value=code; }, {immediate:true});
 const phase=ref<Phase>("waiting"), roster=ref<Roster[]>([]);
 const countdown=ref(0), readyEnabled=ref(false);
 const online=computed(()=>!!roomCode.value);
+const refereeCall=ref("");
+const officialCall=computed(()=>online.value && phase.value==="playing" ? refereeCall.value : "");
 const onField=computed(()=>online.value ? phase.value!=="finished" && !connecting.value && mySeat.value>=0 && !failed.value : mode.value==="playing");
 const connectedCount=computed(()=>roster.value.filter(p=>p.online).length);
 const isHost=computed(()=>roster.value.some(p=>p.seat===mySeat.value && p.host));
@@ -210,6 +213,9 @@ function connectRoom(intent:RoomIntent) {
         if(!countdown.value && nextCountdown) clearInput();
         countdown.value=nextCountdown;
         remote=message.pitch; lastPacket=performance.now();
+        const call=message.pitch.restart;
+        if(call && !refereeCall.value) clearInput();
+        refereeCall.value=call ? `${({ "kick-in":"Kick-in",corner:"Corner",clearance:"Goal clearance","free kick":"Free kick" })[call.kind]} · ${call.team===0 ? "Crimson" : "Pearl"}` : "";
         const key=JSON.stringify(message.roster);
         if(key!==rosterKey) {
           rosterKey=key; roster.value=message.roster;
@@ -240,7 +246,7 @@ function leaveRoom() {
   connection?.send({type:"leave"});
   connection?.close();
   socket=null; roomCode.value=""; mySeat.value=-1; connecting.value=false; roster.value=[];
-  remote=smoothed=null; phase.value="waiting"; countdown.value=0; readyEnabled.value=false;
+  remote=smoothed=null; phase.value="waiting"; countdown.value=0; readyEnabled.value=false; refereeCall.value="";
   clearInput(); resetMatch(false); mode.value="ready"; roomNote.value="";
   for(const slot of switchedSlots) arena?.customize(slot===4 ? captain.value : captainFrom(null),slot);
   switchedSlots=new Set();
@@ -281,9 +287,9 @@ function saveCaptain() {
 }
 const selected = ref(4), skillLabel = ref(""), closeMode = ref(false), tight = ref(false);
 const charge = ref(0), charging = ref(false), touchSprint = ref(false), skillsOpen = ref(false);
-type Command = "pass" | "kick" | "through" | "chip" | "tackle";
+type Command = "pass" | "kick" | "through" | "chip" | "tackle" | "finesse";
 let queued: { action: Command; expires: number } | null = null;
-function queue(action: Command) { queued = { action, expires: performance.now() + 240 }; }
+function queue(action: Command) { if(!officialCall.value) queued = { action, expires: performance.now() + 240 }; }
 let shotStart = 0, shotPointer: number | null = null;
 function startShot() { if (!charging.value) { shotStart = performance.now(); charge.value = 0; charging.value = true; } }
 function finishShot() {
@@ -307,7 +313,7 @@ let arena: ReturnType<typeof createArena> | undefined;
 let frame = 0, previous = 0, accumulated = 0;
 const keys = new Set<string>();
 const moves = new Set(["KeyA", "KeyD", "KeyW", "KeyS", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "ShiftLeft", "ShiftRight", "Space", "KeyE", "KeyQ"]);
-for (const key of ["KeyC", "KeyR", "KeyF", "KeyG", "KeyT", "KeyX", "KeyV"]) moves.add(key);
+for (const key of ["KeyC", "KeyR", "KeyF", "KeyG", "KeyT", "KeyX", "KeyV", "KeyZ"]) moves.add(key);
 
 function clearInput() {
   keys.clear(); input = emptyInput(); queued = null;
@@ -345,6 +351,7 @@ function keyDown(event: KeyboardEvent) {
   if (event.code === "KeyE") queue("pass");
   if (event.code === "KeyT") queue("through");
   if (event.code === "KeyX") queue("chip");
+  if (online.value && event.code === "KeyZ") queue("finesse");
   if (event.code === "KeyV") queue("tackle");
   if (event.code === "KeyQ") input.switchPlayer = true;
 }
@@ -370,7 +377,7 @@ const visibility = () => { if (document.hidden) unfocus(); };
 let lastSend=0;
 function tick(now: number) {
   const dt = Math.min(.05, previous ? (now - previous) / 1000 : 1 / 60); previous = now;
-  if (onField.value && !countdown.value) {
+  if (onField.value && !countdown.value && !officialCall.value) {
     const down = (...codes: string[]) => codes.some(code => keys.has(code));
     const horizontal = Number(down("KeyD", "ArrowRight")) - Number(down("KeyA", "ArrowLeft")) + stick.value.x;
     const vertical = Number(down("KeyS", "ArrowDown")) - Number(down("KeyW", "ArrowUp")) + stick.value.z;
@@ -394,7 +401,10 @@ function tick(now: number) {
     accumulated += dt;
     while (accumulated >= STEP) {
       if (queued && (now > queued.expires || match.celebration > 0)) queued = null;
-      if (queued && !match.cooldown) { input[queued.action] = true; queued = null; }
+      if (queued && !match.cooldown) {
+        if(queued.action!=="finesse") input[queued.action] = true;
+        queued = null;
+      }
       match.step(input);
       input.skill = null;
       input.kick = input.pass = input.through = input.chip = input.tackle = input.switchPlayer = false;
@@ -520,6 +530,8 @@ kbd { color: var(--top-ink); }
 .locker-link { background: transparent; color: var(--top-ink); border: 0; text-decoration: underline; padding: 12px; cursor: pointer; }
 .match-hud { position: absolute; left: 10px; bottom: 10px; display: grid; gap: 4px; background: #171313dd; padding: 8px 12px; border-radius: 9px; font-size: .78rem; pointer-events: none; }
 .match-hud span { color: #dcc5af; }
+.official-call { position:absolute; top:12px; left:50%; transform:translateX(-50%); display:grid; gap:3px; text-align:center; padding:9px 15px; border:1px solid #f3cd8270; border-radius:10px; background:#211719f5; color:#fff0ce; z-index:2; white-space:nowrap; pointer-events:none; }
+.official-call small { color:#e2c8a7; font-size:.7rem; }
 .match-hud progress { accent-color: #d2ad82; height: 7px; width: 100px; }
 .guide summary { cursor: pointer; }
 .room-actions { display: flex; justify-content: center; flex-wrap: wrap; }

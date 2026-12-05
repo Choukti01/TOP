@@ -3,9 +3,68 @@ import { once } from "node:events";
 import { describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { attachFootball } from "./rooms.js";
-import { BALL, LENGTH, Pitch, idle } from "./pitch.js";
+import { BALL, LENGTH, WIDTH, Pitch, idle } from "./pitch.js";
 
 describe("Live football",()=>{
+  it("only calls a kick-in once the whole ball exits; freezes then restarts for the other team",()=>{
+    const pitch=new Pitch();
+    pitch.add(4); pitch.add(9);
+    pitch.ball.x=WIDTH/2+BALL-.03;
+    pitch.step(new Map(),1/60,true);
+    expect(pitch.restart).toBeNull();
+    pitch.ball.vx=6;
+    pitch.step(new Map(),1/60,true);
+    expect(pitch.snapshot().restart).toMatchObject({kind:"kick-in",team:1});
+    const time=pitch.time;
+    for(let i=0;i<80;i++) pitch.step(new Map(),1/60,true);
+    expect(pitch.time).toBe(time);
+    for(let i=0;i<16;i++) pitch.step(new Map(),1/60,true);
+    expect(pitch.restart).toBeNull();
+    expect(pitch.ball.vx).toBeLessThan(0);
+  });
+
+  it("distinguishes a corner from an over-the-bar goal clearance",()=>{
+    for(const [lastTeam,kind,team] of [[0,"clearance",1],[1,"corner",0]] as const) {
+      const pitch=new Pitch();
+      pitch.reset(lastTeam);
+      Object.assign(pitch.ball,{z:-LENGTH/2-BALL+.02,lift:3.1,vz:-22});
+      pitch.step(new Map(),1/60,true);
+      expect(pitch.restart).toMatchObject({kind,team});
+      expect(pitch.score).toEqual([0,0]);
+    }
+  });
+
+  it("lets a defender facing the ball tackle, but calls a foul from behind",()=>{
+    const pitch=new Pitch();
+    pitch.add(4); pitch.add(9);
+    Object.assign(pitch.players[4]!,{x:0,z:0,facing:0});
+    Object.assign(pitch.players[9]!,{x:0,z:1.5,facing:Math.PI});
+    pitch.ball.z=.72; pitch.carrier=4;
+    const tackle=new Map([[9,{...idle(),action:"tackle" as const}]]);
+    pitch.step(tackle,1/60,true);
+    expect(pitch.carrier).toBe(9);
+    expect(pitch.moves[9]?.kind).toBe("tackle");
+    pitch.reset();
+    Object.assign(pitch.players[4]!,{x:0,z:0,facing:0});
+    Object.assign(pitch.players[9]!,{x:0,z:-1,facing:0});
+    pitch.ball.z=.9; pitch.carrier=4;
+    pitch.step(tackle,1/60,true);
+    expect(pitch.restart).toMatchObject({kind:"free kick",team:0});
+  });
+
+  it("aims a pass toward the selected teammate and preserves the chosen foot after a restart",()=>{
+    const pitch=new Pitch();
+    pitch.add(4,true); pitch.add(3); pitch.add(2);
+    pitch.reset();
+    expect(pitch.players[4]?.leftFoot).toBe(true);
+    Object.assign(pitch.players[4]!,{x:0,z:0});
+    Object.assign(pitch.players[3]!,{x:9,z:0});
+    Object.assign(pitch.players[2]!,{x:-4,z:0});
+    pitch.carrier=4;
+    pitch.step(new Map([[4,{...idle(),x:1,action:"pass"}]]),1/60,true);
+    expect(pitch.ball.vx).toBeGreaterThan(10);
+    expect(pitch.moves[4]?.kind).toBe("pass");
+  });
   it("scores server-side and does not spawn anyone into an empty seat",()=>{
     const pitch=new Pitch();
     pitch.add(4); pitch.add(9);

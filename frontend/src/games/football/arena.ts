@@ -137,21 +137,25 @@ export function createArena(host: HTMLElement) {
   const moveRight=new T.Vector3(1,0,0), moveDown=new T.Vector3(0,0,1);
   const cameraForward=new T.Vector3(), rollAxis=new T.Vector3(), roll=new T.Quaternion();
   let view:CameraView="broadcast", elapsed=0, wasFitting=false;
-  const models = Array.from({ length: 10 }, (_, i) => {
+  const refereeKit=mat("#e4b741",.76);
+  const models = Array.from({ length: 11 }, (_, i) => {
     const body = new T.Group(); scene.add(body);
     const chest=new T.Group(); chest.position.y=1.15; body.add(chest);
     const trunk=new T.Group(); trunk.position.y=-1.15; chest.add(trunk);
-    const kit = i < 5 ? crimson : pearl;
+    const kit = i===10 ? refereeKit : i < 5 ? crimson : pearl;
     const tone=skin[i%5]!.clone(), boots=shoe.clone(), hairMaterial=dark.clone(), piping=trim.clone();
     sculpt(trunk,kit,torsoGeo,0,1.47,0,1.04,.78,.66);
     sculpt(body,dark,limbGeo,0,1.13,0,.57,.15,.42);
     sculpt(trunk,tone,detailGeo,0,1.86,0,.105,.14,.107);
-    sculpt(trunk,tone,headGeo,0,2.04,.017,.82,1.03,.87);
+    sculpt(trunk,tone,headGeo,0,2.06,.003,.81,.89,.87);
+    sculpt(trunk,tone,detailGeo,0,1.958,.056,.138,.111,.152);
     const hair=sculpt(trunk,hairMaterial,headGeo,0,2.17,-.035,.93,.54,.96);
     sculpt(trunk,tone,detailGeo,0,2.035,.221,.043,.061,.052);
     for(const side of [-1,1]) {
       sculpt(trunk,tone,detailGeo,side*.198,2.035,.012,.046,.065,.041);
       sculpt(trunk,dark,detailGeo,side*.078,2.083,.213,.022,.011,.012);
+      sculpt(trunk,hairMaterial,detailGeo,side*.078,2.115,.21,.032,.008,.01).rotation.z=side*.12;
+      sculpt(trunk,tone,detailGeo,side*.123,2.006,.128,.061,.054,.053);
       sculpt(trunk,piping,detailGeo,side*.247,1.71,.034,.099,.034,.117);
     }
     sculpt(trunk,piping,detailGeo,0,1.82,.095,.125,.038,.105);
@@ -160,11 +164,16 @@ export function createArena(host: HTMLElement) {
       const arm=bindLimb(trunk,surfaces.arm,[kit,tone],new T.Vector3(side*.336,1.72,0),.292);
       sculpt(leg.joint,boots,detailGeo,0,-.565,.078,.102,.065,.174);
       sculpt(leg.joint,dark,detailGeo,0,-.605,.084,.103,.023,.17);
+      for(const offset of [.035,.067,.099]) sculpt(leg.joint,piping,detailGeo,0,-.511,offset,.060,.007,.008);
       sculpt(arm.joint,tone,detailGeo,0,-.247,.03,.055,.067,.042);
       return { leg, arm, side };
     });
     return { body, chest, trunk, hair, tone, boots, piping, hairMaterial, leftFoot:false, limbs, shade:shadow(.74) };
   });
+  const spot=new T.Mesh(new T.RingGeometry(.46,.59,28),new T.MeshBasicMaterial({color:"#f1c963",transparent:true,opacity:.90}));
+  spot.rotation.x=-Math.PI/2;
+  scene.add(spot);
+  let official={x:18,z:5,facing:0,stride:0};
   const selection = new T.Mesh(new T.RingGeometry(.73, .84, 32), new T.MeshBasicMaterial({ color: "#f3c48e" }));
   selection.rotation.x = -Math.PI / 2; scene.add(selection);
   const ball = new T.Mesh(new T.IcosahedronGeometry(BALL, 2), mat("#faf5ea", .45)); scene.add(ball);
@@ -187,7 +196,7 @@ export function createArena(host: HTMLElement) {
   camera.position.set(27, 31, 31);
   let priorBall = { x: 0, z: 0 };
   const badgeGeo = new T.PlaneGeometry(.47,.29);
-  const badges = models.map(({trunk},i)=>{
+  const badges = models.slice(0,10).map(({trunk},i)=>{
     const canvas=document.createElement("canvas"); canvas.width=192; canvas.height=112;
     const texture=new T.CanvasTexture(canvas); texture.colorSpace=T.SRGBColorSpace;
     const badge=new T.Mesh(badgeGeo,new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false, color:i<5 ? "#fff5dc" : "#381821"}));
@@ -220,8 +229,23 @@ export function createArena(host: HTMLElement) {
     },
     draw(match: Frame & { selected:number; skillRecovery?:number; touch?:string }, dt: number, fitting = false, turn = 0, online = false) {
       elapsed+=dt;
+      const call=match.restart;
+      let officialSpeed=0;
+      if(online && !fitting) {
+        const desiredX=T.MathUtils.clamp(match.ball.x+(match.ball.x>0?-7:7),-19,19);
+        const desiredZ=T.MathUtils.clamp(match.ball.z+4,-28,28);
+        const vx=desiredX-official.x,vz=desiredZ-official.z,d=Math.hypot(vx,vz);
+        officialSpeed=d>.25 ? Math.min(d*1.4,6.5) : 0;
+        if(officialSpeed) {
+          official.x+=vx/d*officialSpeed*dt; official.z+=vz/d*officialSpeed*dt;
+          official.stride+=officialSpeed*dt*1.74;
+        }
+        official.facing=Math.atan2(match.ball.x-official.x,match.ball.z-official.z);
+      }
+      spot.visible=Boolean(call) && !fitting;
+      if(call) spot.position.set(call.x,.047,call.z);
       models.forEach((model, i) => {
-        const p=match.players[i];
+        const p=i===10 ? online && !fitting ? {...official,vx:officialSpeed,vz:0} : null : match.players[i];
         model.body.visible=model.shade.visible=Boolean(p) && (!fitting || i===4);
         if(!p) return;
         model.body.position.set(p.x, 0, p.z);
@@ -229,20 +253,31 @@ export function createArena(host: HTMLElement) {
         model.body.rotation.y += Math.atan2(Math.sin(p.facing - yaw), Math.cos(p.facing - yaw)) * (1 - Math.exp(-23 * dt));
         model.shade.position.set(p.x + .15, .024, p.z + .15);
         const speed=fitting ? 0 : Math.hypot(p.vx,p.vz);
-        const kick=!fitting && i===match.strikingPlayer && match.followThrough>0 ? 1-match.followThrough/.24 : 0;
+        const move=match.moves?.[i];
+        const kicking=move && move.kind!=="tackle";
+        const kick=kicking ? Math.max(.01,1-move.remaining/.32) : !fitting && i===match.strikingPlayer && match.followThrough>0 ? 1-match.followThrough/.24 : 0;
+        const tackle=move?.kind==="tackle" ? Math.sin(Math.PI*T.MathUtils.clamp(1-move.remaining/.38,0,1)) : 0;
+        const owner=!fitting && match.carrier===i;
         const skill=!fitting && i===match.selected && (match.skillRecovery??0)>.56 ? Math.sin(Math.PI*T.MathUtils.clamp((.87-(match.skillRecovery??0))/.31,0,1)) : 0;
         model.limbs.forEach(({ leg, arm, side }, index) => {
           const dominant=index===(model.leftFoot ? 0 : 1);
+          const kickScale=move?.kind==="pass" ? .63 : 1;
           const pose=footballPose(speed,p.stride,elapsed,side,dominant?kick:0,dominant?skill:0);
-          leg.root.rotation.set(pose.hip,0,side*.022+(dominant ? side*skill*.17 : 0));
-          leg.joint.rotation.x=pose.knee;
+          const strike=kick>0 ? Math.sin(Math.PI*kick)*kickScale : 0;
+          const touch=owner && dominant && !kick ? Math.max(0,Math.cos(p.stride))*Math.min(.35,.07+speed*.028) : 0;
+          const plant=dominant ? 0 : Math.min(.87,strike+tackle*.62);
+          leg.root.rotation.set(pose.hip*(1-plant)+(dominant ? -touch-tackle*.79 : -.08*plant),0,
+            side*.022+(dominant ? side*(skill*.17+tackle*.08+(move?.kind==="pass" ? strike*.16 : 0)) : 0));
+          leg.joint.rotation.x=pose.knee*(1-plant)+(dominant ? tackle*.26+touch*.35 : .13*plant);
           arm.root.rotation.set(pose.shoulder,0,pose.spread);
           arm.joint.rotation.x=pose.elbow;
-          model.body.position.y=pose.lift;
+          if(i===10 && call && side===1) { arm.root.rotation.x=-1.23; arm.root.rotation.z=1.38; arm.joint.rotation.x=.14; }
+          model.body.position.y=pose.lift-tackle*.13;
         });
         const torso=footballPose(speed,p.stride,elapsed,1,kick,0);
-        model.chest.rotation.x=torso.lean;
-        model.chest.rotation.y=Math.sin(p.stride)*Math.min(speed/8,1)*.16;
+        model.chest.rotation.x=torso.lean+tackle*.30;
+        model.chest.rotation.y=Math.sin(p.stride)*Math.min(speed/8,1)*(owner?.115:.16);
+        model.chest.rotation.z=Math.sin(p.stride)*Math.min(speed/10,1)*.045;
       });
       const p = match.players[match.selected];
       selection.visible=Boolean(p) && !fitting;
